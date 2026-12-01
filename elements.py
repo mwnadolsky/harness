@@ -73,6 +73,16 @@ class BaseElement:
         """Return how many elements the locator currently matches, without waiting."""
         return len(driver_manager.driver.find_elements(*self.locator))
 
+    def wait_for_count(self, expected):
+        """Wait up to 10 seconds for the locator to match exactly expected elements.
+
+        Raises TimeoutException if it still doesn't. Use it after an action that
+        adds or removes matches, since count() itself doesn't wait.
+        """
+        wait(driver_manager.driver, 10).until(
+            lambda driver: self.count() == expected,
+            f"{self.locator} didn't match exactly {expected} elements within 10 seconds")
+
     def nth(self, index):
         """Return an element object of the same type for the match at index (counting from 0)."""
         # the new element object finds its match when it's used, so it's "the Nth match at that moment"
@@ -115,6 +125,30 @@ class Checkbox(BaseElement):
             self.toggle()
 
 
+class Combobox(BaseElement):
+    """A custom dropdown: a button with role="combobox" whose options appear in a pop-up list.
+
+    Unlike Dropdown, it isn't a <select>, so Selenium's Select helper doesn't
+    apply. Click it to open the pop-up, then pick an option with option() or
+    do both with select(). Its .text is the currently selected option.
+    """
+
+    def option(self, text):
+        """Return the pop-up option with the given visible text, waiting for it to appear.
+
+        The combobox must already be open (click it first).
+        """
+        # the pop-up is rendered at the end of <body>, not inside the combobox, and only one is open at a time
+        locator = ('xpath', f'//*[@role="listbox"]//*[@role="option"][normalize-space()="{text}"]')
+        return wait(driver_manager.driver, 10).until(EC.element_to_be_clickable(locator))
+
+    def select(self, text):
+        """Open the combobox and click the option with the given visible text."""
+        wait(driver_manager.driver, 10).until(EC.element_to_be_clickable(self.locator))
+        self.element().click()
+        self.option(text).click()
+
+
 class Dropdown(BaseElement):
     """A dropdown (a <select> element)."""
 
@@ -144,6 +178,10 @@ class Dropdown(BaseElement):
             self.select_by_visible_text(choice)
         else:
             raise TypeError(f"select() takes option text (str) or an index (int), not {type(choice).__name__}")
+
+
+class Field(BaseElement):
+    """A text input. Actions like send_keys() and clear() come from the Selenium element."""
 
 
 class Image(BaseElement):
